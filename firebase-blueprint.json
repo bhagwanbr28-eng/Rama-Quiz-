@@ -1,0 +1,43 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores student profile information and statistics.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique user ID from Firebase Auth." },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "grade": { "type": "string", "enum": ["11", "12"] },
+        "accuracyRate": { "type": "number" },
+        "solvedPuzzles": { "type": "integer" },
+        "totalPoints": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "grade", "totalPoints"]
+    },
+    "SolveRecord": {
+      "title": "Solve Record",
+      "description": "Records each puzzle attempt by a student.",
+      "type": "object",
+      "properties": {
+        "puzzleId": { "type": "string" },
+        "userId": { "type": "string" },
+        "isCorrect": { "type": "boolean" },
+        "timeTaken": { "type": "integer", "description": "Time in seconds." },
+        "solvedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["puzzleId", "userId", "isCorrect", "timeTaken", "solvedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile document."
+    },
+    "/solve_records/{recordId}": {
+      "schema": "SolveRecord",
+      "description": "Individual puzzle solve records."
+    }
+  }
+}

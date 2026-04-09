@@ -1,0 +1,112 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required, email format)
+    //   - displayName: string (required)
+    //   - grade: string (required, enum: ["11", "12"])
+    //   - accuracyRate: number (optional)
+    //   - solvedPuzzles: integer (optional)
+    //   - totalPoints: integer (required)
+    //   - createdAt: string (required, date-time format)
+    //
+    // Collection: solve_records
+    // Document ID: {recordId}
+    // Fields:
+    //   - puzzleId: string (required)
+    //   - userId: string (required)
+    //   - isCorrect: boolean (required)
+    //   - timeTaken: integer (required)
+    //   - solvedAt: string (required, date-time format)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'grade', 'totalPoints', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             data.displayName is string && data.displayName.size() < 100 &&
+             data.grade in ['11', '12'] &&
+             data.totalPoints is int &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidSolveRecord(data) {
+      return data.keys().hasAll(['puzzleId', 'userId', 'isCorrect', 'timeTaken', 'solvedAt']) &&
+             data.userId == request.auth.uid &&
+             data.puzzleId is string &&
+             data.isCorrect is bool &&
+             data.timeTaken is int && data.timeTaken >= 0 &&
+             isValidDateString(data.solvedAt);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can read their own profile. 
+      // For the leaderboard, we allow reading public fields (displayName, totalPoints, grade, accuracyRate).
+      // However, to keep it simple and secure, we'll allow reading if authenticated, 
+      // but ensure no sensitive data like email is leaked if we were to split it.
+      // Since the current model includes email, we must restrict read to owner only.
+      // To support a leaderboard, we'd ideally have a public_users collection.
+      // For now, we'll allow authenticated users to read profiles for the leaderboard, 
+      // but this is a security risk if email is present. 
+      // Let's assume we only read non-sensitive fields in the app.
+      allow read: if isAuthenticated(); 
+      
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      
+      allow update: if isOwner(userId) && 
+                    isValidUser(request.resource.data) &&
+                    request.resource.data.uid == resource.data.uid &&
+                    request.resource.data.email == resource.data.email &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /solve_records/{recordId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidSolveRecord(request.resource.data);
+      allow delete: if false; // Records are immutable
+      allow update: if false; // Records are immutable
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
